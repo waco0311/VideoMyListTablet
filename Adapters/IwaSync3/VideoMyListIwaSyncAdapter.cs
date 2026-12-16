@@ -53,4 +53,11 @@ namespace Wacon.VideoMyList
         }
     }
 }
+#else
+// プレイヤー未導入時のスタブ。Program Asset が参照先を失ってエラーにならないよう、空のクラスを残す。
+namespace Wacon.VideoMyList
+{
+    [UdonSharp.UdonBehaviourSyncMode(UdonSharp.BehaviourSyncMode.None)]
+    public class VideoMyListIwaSyncAdapter : VideoMyListPlayerAdapter { }
+}
 #endif

@@ -113,6 +113,7 @@ namespace Wacon.VideoMyList.Editors
 
             // ---- スロット行 ----
             var titleTexts = new Text[Slots];
+            var editBtns = new Button[Slots];
             var groups = new GameObject[Slots];
             var playBtns = new Button[Slots];
             var queueBtns = new Button[Slots];
@@ -125,7 +126,15 @@ namespace Wacon.VideoMyList.Editors
                 var rrt = rowImg.rectTransform;
 
                 Label(rrt, "No", (i + 1).ToString(), 22, C.accent, new Vector2(8, 0), new Vector2(28, 50), TextAnchor.MiddleCenter, FontStyle.Bold);
-                titleTexts[i] = Label(rrt, "Title", "― 空き ―", 20, C.text, new Vector2(40, 0), new Vector2(300, 50), TextAnchor.MiddleLeft, FontStyle.Normal);
+                // タイトル部分は透明ボタン（タップで編集）
+                var tb = Panel(rrt, "TitleButton", new Color(0, 0, 0, 0));
+                Place(tb.rectTransform, new Vector2(40, 0), new Vector2(300, 50));
+                editBtns[i] = tb.gameObject.AddComponent<Button>();
+                var tcb = editBtns[i].colors;
+                tcb.highlightedColor = new Color(1, 1, 1, 0.08f);
+                tcb.pressedColor = new Color(1, 1, 1, 0.15f);
+                editBtns[i].colors = tcb;
+                titleTexts[i] = Label(tb.rectTransform, "Title", "― 空き ―", 20, C.text, Vector2.zero, new Vector2(300, 50), TextAnchor.MiddleLeft, FontStyle.Normal);
 
                 var g = new GameObject("Buttons", typeof(RectTransform));
                 var grt = g.GetComponent<RectTransform>();
@@ -148,6 +157,7 @@ namespace Wacon.VideoMyList.Editors
             var tablet = UdonSharpUndo.AddComponent<VideoMyListTablet>(root);
             var so = new SerializedObject(tablet);
             SetArray(so, "slotTitleTexts", titleTexts);
+            so.FindProperty("saveLabel").objectReferenceValue = saveBtn.GetComponentInChildren<Text>();
             SetArray(so, "slotButtonGroups", groups);
             so.FindProperty("urlInput").objectReferenceValue = urlField;
             so.FindProperty("titleInput").objectReferenceValue = titleField;
@@ -186,6 +196,7 @@ namespace Wacon.VideoMyList.Editors
                 Bind(delBtns[i], udon, $"_Delete{i}");
             }
             Bind(saveBtn, udon, "_Save");
+            for (int i = 0; i < Slots; i++) Bind(editBtns[i], udon, $"_Edit{i}");
 
             // ---- データ（PlayerObject + Persistence）----
             var dataGo = new GameObject("VideoMyList Data (PlayerObject)");

@@ -27,6 +27,12 @@ namespace Wacon.VideoMyList
         public VRCUrlInputField urlInput;
         public InputField titleInput;
         public Text statusText;
+        [Tooltip("保存ボタンの文字（編集中は「更新」に変わる）")]
+        public Text saveLabel;
+
+        [Header("Debug")]
+        [Tooltip("タイトル取得の経過をコンソールに出す")]
+        public bool debugLog = false;
 
         [Header("Summon")]
         public Transform tabletRoot;
@@ -38,6 +44,9 @@ namespace Wacon.VideoMyList
         bool[] titlePending = new bool[SlotCount];
         VRCUrl[] titlePendingUrl = new VRCUrl[SlotCount];
         bool loading;
+
+        // 編集中のスロット（-1 = 新規追加モード）
+        int editingSlot = -1;
         int loadingSlot = -1;
 
         void Start()
@@ -61,7 +70,7 @@ namespace Wacon.VideoMyList
             {
                 bool has = Utilities.IsValid(data) && !data.IsEmpty(i);
                 if (Utilities.IsValid(slotTitleTexts[i]))
-                    slotTitleTexts[i].text = has ? Label(i) : "― 空き ―";
+                    slotTitleTexts[i].text = has ? (i == editingSlot ? "✎ " : "") + Label(i) : "― 空き ―";
                 if (Utilities.IsValid(slotButtonGroups[i]))
                     slotButtonGroups[i].SetActive(has);
             }
@@ -88,18 +97,53 @@ namespace Wacon.VideoMyList
             VRCUrl url = urlInput.GetUrl();
             if (VRCUrl.IsNullOrEmpty(url)) { SetStatus("URLを入力してください"); return; }
 
-            int slot = data.FindEmptySlot();
+            bool editing = editingSlot >= 0 && !data.IsEmpty(editingSlot);
+            int slot = editing ? editingSlot : data.FindEmptySlot();
             if (slot < 0) { SetStatus("満杯です。削除してから追加してください"); return; }
 
             string title = Utilities.IsValid(titleInput) ? titleInput.text.Trim() : "";
             data._SetEntry(slot, url, Truncate(title, MaxTitleLength));
+            titlePending[slot] = false;
+            if (title == "") QueueTitleFetch(slot, url);
 
+            ClearForm();
+            SetStatus(editing ? $"{slot + 1}番を更新しました" : $"{slot + 1}番に保存しました");
+            Refresh();
+        }
+
+        // ---------------- 編集 ----------------
+
+        public void _Edit0() { Edit(0); }
+        public void _Edit1() { Edit(1); }
+        public void _Edit2() { Edit(2); }
+        public void _Edit3() { Edit(3); }
+        public void _Edit4() { Edit(4); }
+
+        void Edit(int i)
+        {
+            if (!Utilities.IsValid(data) || data.IsEmpty(i)) return;
+            if (editingSlot == i)
+            {
+                // もう一度タップで編集キャンセル
+                ClearForm();
+                SetStatus("編集をキャンセルしました");
+                Refresh();
+                return;
+            }
+            editingSlot = i;
+            urlInput.SetUrl(data.urls[i]);
+            if (Utilities.IsValid(titleInput)) titleInput.text = data.titles[i];
+            if (Utilities.IsValid(saveLabel)) saveLabel.text = "更新";
+            SetStatus($"{i + 1}番を編集中（もう一度タップでキャンセル）");
+            Refresh();
+        }
+
+        void ClearForm()
+        {
+            editingSlot = -1;
             urlInput.SetUrl(VRCUrl.Empty);
             if (Utilities.IsValid(titleInput)) titleInput.text = "";
-
-            if (title == "") QueueTitleFetch(slot, url);
-            SetStatus($"{slot + 1}番に保存しました");
-            Refresh();
+            if (Utilities.IsValid(saveLabel)) saveLabel.text = "保存";
         }
 
         // ---------------- スロット操作 ----------------
@@ -141,6 +185,7 @@ namespace Wacon.VideoMyList
             if (!Utilities.IsValid(data)) return;
             data._Clear(i);
             titlePending[i] = false;
+            if (editingSlot == i) ClearForm();
             SetStatus($"{i + 1}番を削除しました");
             Refresh();
         }
@@ -183,6 +228,7 @@ namespace Wacon.VideoMyList
                 if (!titlePending[i]) continue;
                 loading = true;
                 loadingSlot = i;
+                Log($"title fetch start slot={i + 1} url={titlePendingUrl[i].Get()}");
                 VRCStringDownloader.LoadUrl(titlePendingUrl[i], (IUdonEventReceiver)this);
                 return;
             }
@@ -190,12 +236,33 @@ namespace Wacon.VideoMyList
 
         public override void OnStringLoadSuccess(IVRCStringDownload result)
         {
-            FinishLoad(ExtractTitle(result.Result));
+            string html = result.Result;
+            if (debugLog)
+            {
+                int len = html == null ? 0 : html.Length;
+                Log($"load success length={len}");
+                Log($"has og:title={html != null && html.IndexOf("og:title") >= 0} has <title>={html != null && html.IndexOf("<title>") >= 0}");
+                if (len > 0) Log("head: " + html.Substring(0, Mathf.Min(300, len)).Replace("\n", " "));
+            }
+            string t = ExtractTitle(html);
+            Log($"extracted title=\"{t}\"");
+            FinishLoad(t);
         }
 
         public override void OnStringLoadError(IVRCStringDownload result)
         {
+            Log($"load error code={result.ErrorCode} error={result.Error}");
+            int slot = loadingSlot + 1;
+            if (result.ErrorCode >= 300 && result.ErrorCode < 400)
+                SetStatus($"{slot}番: 短縮URL(youtu.be等)はタイトルを自動取得できません");
+            else
+                SetStatus($"{slot}番: タイトルを取得できませんでした");
             FinishLoad("");
+        }
+
+        void Log(string msg)
+        {
+            if (debugLog) Debug.Log("[VideoMyList] " + msg);
         }
 
         void FinishLoad(string title)

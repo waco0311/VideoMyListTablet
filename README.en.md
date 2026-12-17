@@ -48,6 +48,7 @@ Two objects are created:
    - **▶**: play now
    - **＋**: add to the queue (plays right away if the player is stopped)
    - **✕**: delete
+   - **Tap the title**: edit (change the URL or title and press 更新 / Update; tap again to cancel)
 
 ### Automatic titles
 
@@ -55,6 +56,7 @@ If the title field is left empty, the title is fetched from the video page (`og:
 
 - The "Allow Untrusted URLs" setting must be on
 - VRChat allows only one string download every 5 seconds, so titles for several saves are fetched one after another
+- Short links such as `youtu.be/...` redirect, so their titles cannot be fetched. Use the `www.youtube.com/watch?v=...` form or type the title yourself
 - If no title can be fetched, the video ID or URL is shown instead
 
 ## Notes

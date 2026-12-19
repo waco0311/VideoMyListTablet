@@ -61,6 +61,16 @@ namespace Wacon.VideoMyList.Editors
         public static void Build(Candidate cand, VideoMyListColors colors)
         {
             C = colors ?? VideoMyListColors.Default();
+            spriteCache.Clear();
+
+            // ---- レイアウト寸法 ----
+            bool portrait = C.layout == VideoMyListColors.LayoutPortrait;
+            float W = portrait ? 380 : 560;
+            float rowH = portrait ? 80 : 50;
+            float rowStep = rowH + 8;
+            float rowW = W - 32;
+            float fy = -60 - Slots * rowStep - 6;
+            float H = -fy + 132;
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             Undo.IncrementCurrentGroup();
             int group = Undo.GetCurrentGroup();
@@ -80,7 +90,7 @@ namespace Wacon.VideoMyList.Editors
             var grip = GameObject.CreatePrimitive(PrimitiveType.Cube);
             grip.name = "Grip";
             grip.transform.SetParent(root.transform, false);
-            grip.transform.localPosition = new Vector3(0f, -0.27f, 0f);
+            grip.transform.localPosition = new Vector3(0f, -H * 0.0005f - 0.02f, 0f);
             grip.transform.localScale = new Vector3(0.3f, 0.035f, 0.02f);
             UnityEngine.Object.DestroyImmediate(grip.GetComponent<BoxCollider>());
             var gripMat = SaveMaterial(new Material(Shader.Find("Unlit/Color")) { color = C.accent });
@@ -97,19 +107,19 @@ namespace Wacon.VideoMyList.Editors
             var crt = canvasGo.GetComponent<RectTransform>();
             crt.SetParent(root.transform, false);
             crt.localScale = Vector3.one * 0.001f;
-            crt.sizeDelta = new Vector2(560, 500);
+            crt.sizeDelta = new Vector2(W, H);
             canvasGo.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
             var scaler = canvasGo.GetComponent<CanvasScaler>();
             scaler.dynamicPixelsPerUnit = 10f;
             scaler.referencePixelsPerUnit = 100f;
             var ccol = canvasGo.GetComponent<BoxCollider>();
             ccol.isTrigger = true;
-            ccol.size = new Vector3(560, 500, 1);
+            ccol.size = new Vector3(W, H, 1);
 
-            var bg = Panel(crt, "Background", C.background);
+            var bg = Box(crt, "Background", C.background, C.radius, C.border);
             Stretch(bg.rectTransform);
 
-            Label(crt, "Header", "MY LIST", 30, C.accent, new Vector2(20, -12), new Vector2(520, 40), TextAnchor.MiddleLeft, FontStyle.Bold);
+            Label(crt, "Header", "MY LIST", 30, C.accent, new Vector2(20, -12), new Vector2(W - 40, 40), TextAnchor.MiddleLeft, FontStyle.Bold);
 
             // ---- スロット行 ----
             var titleTexts = new Text[Slots];
@@ -120,38 +130,42 @@ namespace Wacon.VideoMyList.Editors
             var delBtns = new Button[Slots];
             for (int i = 0; i < Slots; i++)
             {
-                float y = -60 - i * 58;
-                var rowImg = Panel(crt, $"Slot{i}", C.row);
-                Place(rowImg.rectTransform, new Vector2(16, y), new Vector2(528, 50));
+                float y = -60 - i * rowStep;
+                var rowImg = Box(crt, $"Slot{i}", C.row, C.radius * 0.6f, WithAlpha(C.border, C.border.a * 0.5f));
+                Place(rowImg.rectTransform, new Vector2(16, y), new Vector2(rowW, rowH));
                 var rrt = rowImg.rectTransform;
 
-                Label(rrt, "No", (i + 1).ToString(), 22, C.accent, new Vector2(8, 0), new Vector2(28, 50), TextAnchor.MiddleCenter, FontStyle.Bold);
+                // 横: [No][タイトル][ボタン] / 縦: 上段[No][タイトル] 下段右寄せ[ボタン]
+                float lineH = portrait ? 40 : rowH;
+                float titleW = portrait ? rowW - 48 : rowW - 228;
+                Label(rrt, "No", (i + 1).ToString(), 22, C.accent, new Vector2(8, 0), new Vector2(28, lineH), TextAnchor.MiddleCenter, FontStyle.Bold);
                 // タイトル部分は透明ボタン（タップで編集）
                 var tb = Panel(rrt, "TitleButton", new Color(0, 0, 0, 0));
-                Place(tb.rectTransform, new Vector2(40, 0), new Vector2(300, 50));
+                Place(tb.rectTransform, new Vector2(40, 0), new Vector2(titleW, lineH));
                 editBtns[i] = tb.gameObject.AddComponent<Button>();
                 var tcb = editBtns[i].colors;
                 tcb.highlightedColor = new Color(1, 1, 1, 0.08f);
                 tcb.pressedColor = new Color(1, 1, 1, 0.15f);
                 editBtns[i].colors = tcb;
-                titleTexts[i] = Label(tb.rectTransform, "Title", "― 空き ―", 20, C.text, Vector2.zero, new Vector2(300, 50), TextAnchor.MiddleLeft, FontStyle.Normal);
+                titleTexts[i] = Label(tb.rectTransform, "Title", "― 空き ―", 20, C.text, Vector2.zero, new Vector2(titleW, lineH), TextAnchor.MiddleLeft, FontStyle.Normal);
 
                 var g = new GameObject("Buttons", typeof(RectTransform));
                 var grt = g.GetComponent<RectTransform>();
                 grt.SetParent(rrt, false);
-                Place(grt, new Vector2(344, -5), new Vector2(180, 40));
+                if (portrait) Place(grt, new Vector2(rowW - 188, -38), new Vector2(180, 36));
+                else Place(grt, new Vector2(rowW - 184, -5), new Vector2(180, 40));
                 groups[i] = g;
-                playBtns[i] = MakeButton(grt, "Play", "▶", C.accent, new Vector2(0, 0), new Vector2(56, 40));
-                queueBtns[i] = MakeButton(grt, "Queue", "＋", C.accent, new Vector2(62, 0), new Vector2(56, 40));
-                delBtns[i] = MakeButton(grt, "Delete", "✕", C.sub, new Vector2(124, 0), new Vector2(56, 40));
+                var bs = new Vector2(56, portrait ? 36 : 40);
+                playBtns[i] = MakeButton(grt, "Play", "▶", C.accent, new Vector2(0, 0), bs);
+                queueBtns[i] = MakeButton(grt, "Queue", "＋", C.accent, new Vector2(62, 0), bs);
+                delBtns[i] = MakeButton(grt, "Delete", "✕", C.sub, new Vector2(124, 0), bs);
             }
 
             // ---- 入力フォーム ----
-            float fy = -60 - Slots * 58 - 6;
-            var urlField = MakeUrlField(crt, new Vector2(16, fy), new Vector2(528, 40));
-            var titleField = MakeTitleField(crt, new Vector2(16, fy - 46), new Vector2(400, 40));
-            var saveBtn = MakeButton(crt, "Save", "保存", C.accent, new Vector2(424, fy - 46), new Vector2(120, 40));
-            var status = Label(crt, "Status", "", 18, new Color(C.text.r, C.text.g, C.text.b, 0.7f), new Vector2(16, fy - 92), new Vector2(528, 28), TextAnchor.MiddleLeft, FontStyle.Normal);
+            var urlField = MakeUrlField(crt, new Vector2(16, fy), new Vector2(rowW, 40));
+            var titleField = MakeTitleField(crt, new Vector2(16, fy - 46), new Vector2(rowW - 128, 40));
+            var saveBtn = MakeButton(crt, "Save", "保存", C.accent, new Vector2(16 + rowW - 120, fy - 46), new Vector2(120, 40));
+            var status = Label(crt, "Status", "", 18, new Color(C.text.r, C.text.g, C.text.b, 0.7f), new Vector2(16, fy - 92), new Vector2(rowW, 28), TextAnchor.MiddleLeft, FontStyle.Normal);
 
             // ---- Udon ----
             var tablet = UdonSharpUndo.AddComponent<VideoMyListTablet>(root);
@@ -236,6 +250,12 @@ namespace Wacon.VideoMyList.Editors
 
         static Material SaveMaterial(Material m)
         {
+            AssetDatabase.CreateAsset(m, AssetDatabase.GenerateUniqueAssetPath(GeneratedDir() + "/TabletGrip.mat"));
+            return m;
+        }
+
+        static string GeneratedDir()
+        {
             // このパッケージの置き場所に依存しないよう、Builderスクリプトの位置から決める
             string root = "Assets";
             var guid = AssetDatabase.FindAssets("VideoMyListBuilder t:MonoScript").FirstOrDefault();
@@ -246,8 +266,82 @@ namespace Wacon.VideoMyList.Editors
             }
             string dir = root + "/Generated";
             if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.CreateFolder(root, "Generated");
-            AssetDatabase.CreateAsset(m, AssetDatabase.GenerateUniqueAssetPath(dir + "/TabletGrip.mat"));
-            return m;
+            return dir;
+        }
+
+        // ---------- 角丸・枠線スプライト ----------
+
+        const int SpriteR = 32; // スプライト上の角丸半径(px)
+        static readonly System.Collections.Generic.Dictionary<string, Sprite> spriteCache =
+            new System.Collections.Generic.Dictionary<string, Sprite>();
+
+        /// <summary>角丸の塗り or 枠線スプライト（9スライス）を取得。無ければ生成して保存</summary>
+        static Sprite RoundSprite(bool outline, float thicknessPx)
+        {
+            thicknessPx = Mathf.Clamp(Mathf.Round(thicknessPx * 2f) / 2f, 1f, SpriteR);
+            string name = outline ? $"RoundLine_t{thicknessPx:0.0}" : "RoundFill";
+            if (spriteCache.TryGetValue(name, out var cached) && cached) return cached;
+
+            string path = GeneratedDir() + "/" + name + ".png";
+            var sp = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            if (!sp)
+            {
+                int size = SpriteR * 2 + 6;
+                var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                float c = size / 2f, half = size / 2f - 1f;
+                var px = new Color32[size * size];
+                for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float qx = Mathf.Abs(x + 0.5f - c) - (half - SpriteR);
+                    float qy = Mathf.Abs(y + 0.5f - c) - (half - SpriteR);
+                    float d = new Vector2(Mathf.Max(qx, 0), Mathf.Max(qy, 0)).magnitude
+                              + Mathf.Min(Mathf.Max(qx, qy), 0) - SpriteR;
+                    float a = Mathf.Clamp01(0.5f - d);
+                    if (outline) a *= Mathf.Clamp01(0.5f + d + thicknessPx);
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255));
+                }
+                tex.SetPixels32(px);
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path);
+                var imp = (TextureImporter)AssetImporter.GetAtPath(path);
+                imp.textureType = TextureImporterType.Sprite;
+                imp.spriteImportMode = SpriteImportMode.Single;
+                imp.spriteBorder = Vector4.one * (SpriteR + 2);
+                imp.mipmapEnabled = false;
+                imp.alphaIsTransparency = true;
+                imp.wrapMode = TextureWrapMode.Clamp;
+                imp.filterMode = FilterMode.Bilinear;
+                imp.SaveAndReimport();
+                sp = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            }
+            spriteCache[name] = sp;
+            return sp;
+        }
+
+        /// <summary>角丸パネル。枠線スタイルなら枠の子Imageも付ける</summary>
+        static Image Box(RectTransform parent, string name, Color fill, float radius, Color borderColor)
+        {
+            var img = Panel(parent, name, fill);
+            bool outline = C.style == VideoMyListColors.StyleOutline;
+            float r = Mathf.Max(radius, outline ? 2f : 0f);
+            if (r > 0.5f)
+            {
+                img.sprite = RoundSprite(false, 0);
+                img.type = Image.Type.Sliced;
+                img.pixelsPerUnitMultiplier = SpriteR / r;
+            }
+            if (outline)
+            {
+                var line = Panel(img.rectTransform, "Border", borderColor);
+                Stretch(line.rectTransform);
+                line.sprite = RoundSprite(true, C.borderWidth * SpriteR / r);
+                line.type = Image.Type.Sliced;
+                line.pixelsPerUnitMultiplier = SpriteR / r;
+                line.raycastTarget = false;
+            }
+            return img;
         }
 
         static UdonSharpBehaviour AddUdonSharp(GameObject go, Type t)
@@ -331,21 +425,34 @@ namespace Wacon.VideoMyList.Editors
 
         static Button MakeButton(RectTransform parent, string name, string text, Color c, Vector2 pos, Vector2 sz)
         {
-            var img = Panel(parent, name, c);
+            bool outline = C.style == VideoMyListColors.StyleOutline;
+            // 枠線スタイル: 薄い塗り＋同色の枠＋同色の文字 / 塗りスタイル: 塗り＋見やすい文字色
+            var img = Box(parent, name, outline ? WithAlpha(c, 0.3f) : c, C.radius * 0.5f, c);
             Place(img.rectTransform, pos, sz);
             var b = img.gameObject.AddComponent<Button>();
             var cb = b.colors;
-            cb.highlightedColor = new Color(1, 1, 1, 0.85f);
-            cb.pressedColor = new Color(0.7f, 0.7f, 0.7f, 1f);
+            if (outline)
+            {
+                // 通常はうっすら、触れると塗りが濃くなる
+                cb.normalColor = new Color(1, 1, 1, 0.35f);
+                cb.highlightedColor = new Color(1, 1, 1, 1f);
+                cb.selectedColor = new Color(1, 1, 1, 0.35f);
+                cb.pressedColor = new Color(0.85f, 0.85f, 0.85f, 1f);
+            }
+            else
+            {
+                cb.highlightedColor = new Color(1, 1, 1, 0.85f);
+                cb.pressedColor = new Color(0.7f, 0.7f, 0.7f, 1f);
+            }
             b.colors = cb;
-            var t = Label(img.rectTransform, "Text", text, 22, VideoMyListColors.Contrast(c), Vector2.zero, sz, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var t = Label(img.rectTransform, "Text", text, 22, outline ? c : VideoMyListColors.Contrast(c), Vector2.zero, sz, TextAnchor.MiddleCenter, FontStyle.Bold);
             Stretch(t.rectTransform);
             return b;
         }
 
         static VRCUrlInputField MakeUrlField(RectTransform parent, Vector2 pos, Vector2 sz)
         {
-            var img = Panel(parent, "UrlInput", C.field);
+            var img = Box(parent, "UrlInput", C.field, C.radius * 0.5f, WithAlpha(C.border, C.border.a * 0.7f));
             Place(img.rectTransform, pos, sz);
             var (text, ph) = FieldTexts(img.rectTransform, sz, "動画のURLを貼り付け");
             var f = img.gameObject.AddComponent<VRCUrlInputField>();
@@ -357,7 +464,7 @@ namespace Wacon.VideoMyList.Editors
 
         static InputField MakeTitleField(RectTransform parent, Vector2 pos, Vector2 sz)
         {
-            var img = Panel(parent, "TitleInput", C.field);
+            var img = Box(parent, "TitleInput", C.field, C.radius * 0.5f, WithAlpha(C.border, C.border.a * 0.7f));
             Place(img.rectTransform, pos, sz);
             var (text, ph) = FieldTexts(img.rectTransform, sz, "タイトル（空欄なら自動取得）");
             var f = img.gameObject.AddComponent<InputField>();
@@ -370,8 +477,8 @@ namespace Wacon.VideoMyList.Editors
 
         static (Text, Text) FieldTexts(RectTransform parent, Vector2 sz, string placeholder)
         {
-            var ph = Label(parent, "Placeholder", placeholder, 18, WithAlpha(VideoMyListColors.Contrast(C.field), 0.4f), new Vector2(10, 0), new Vector2(sz.x - 20, sz.y), TextAnchor.MiddleLeft, FontStyle.Italic);
-            var tx = Label(parent, "Text", "", 18, VideoMyListColors.Contrast(C.field), new Vector2(10, 0), new Vector2(sz.x - 20, sz.y), TextAnchor.MiddleLeft, FontStyle.Normal);
+            var ph = Label(parent, "Placeholder", placeholder, 18, WithAlpha(C.TextOn(C.field), 0.4f), new Vector2(10, 0), new Vector2(sz.x - 20, sz.y), TextAnchor.MiddleLeft, FontStyle.Italic);
+            var tx = Label(parent, "Text", "", 18, C.TextOn(C.field), new Vector2(10, 0), new Vector2(sz.x - 20, sz.y), TextAnchor.MiddleLeft, FontStyle.Normal);
             tx.supportRichText = false;
             tx.horizontalOverflow = HorizontalWrapMode.Wrap;
             return (tx, ph);

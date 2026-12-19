@@ -30,7 +30,12 @@ Installed players are detected automatically. Adapters for players that are not 
    - On the first run, it only creates the UdonSharp Program Assets and stops. Run it again after compilation finishes
 4. Choose the settings in the window and press "作成" (Create)
    - **Video player**: pick one of the players found in the scene
-   - **Colors**: background, row, accent, delete button, text and input field, with two presets (black/orange, white/orange)
+   - **Appearance**:
+     - Layout: landscape / portrait
+     - Style: solid / outline (transparent card with a thin border)
+     - Corner radius, border width and color
+     - Colors: background, row, accent, delete button, text and input field
+     - Presets: black/orange, white/orange, white outline/transparent
 
 Two objects are created:
 
